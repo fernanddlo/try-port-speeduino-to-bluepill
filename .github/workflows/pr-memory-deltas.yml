@@ -84,7 +84,7 @@ jobs:
         run: echo "/root/.local/bin" >> $GITHUB_PATH
 
       - name: Compile platforms
-        uses: arduino/compile-sketches@v1.1.2
+        uses: arduino/compile-sketches@v1.1.4
         with:
           fqbn: ${{ matrix.board.fqbn }}
           enable-deltas-report: ${{ !env.ACT }}

@@ -21,6 +21,7 @@ TESTABLE_INLINE_STATIC uint16_t calculateRequiredFuel(const config2 &page2, cons
   return reqFuel;
 }
 
+#ifndef MINIMAL_ECU
 static inline uint8_t calcNitrousStagePercent(uint8_t minRPMDiv100, uint8_t maxRPMDiv100, const statuses &current) {
   uint16_t minRPM = minRPMDiv100*UINT16_C(100);
   uint16_t maxRPM = maxRPMDiv100*UINT16_C(100);
@@ -54,6 +55,7 @@ TESTABLE_INLINE_STATIC uint16_t pwApplyNitrous(uint16_t pw, const config10 &page
 
   return pw;
 }
+#endif
 
 TESTABLE_INLINE_STATIC uint16_t calculatePWLimit(const config2 &page2, const statuses &current)
 {
@@ -152,8 +154,12 @@ TESTABLE_INLINE_STATIC uint16_t calcPrimaryPulseWidth(uint16_t injOpenTime, cons
       injOpenTime), 
       REQ_FUEL, page2, current);
 
+  #ifndef MINIMAL_ECU
   // Make sure this won't overflow when we convert to uInt. This means the maximum pulsewidth possible is 65.535mS
   return pwApplyNitrous((uint16_t)min(intermediate, (uint32_t)UINT16_MAX), page10, current);
+  #else
+  return (uint16_t)min(intermediate, (uint32_t)UINT16_MAX);
+  #endif
 }
 
 // Apply the pwLimit if staging is disabled and engine is not cranking

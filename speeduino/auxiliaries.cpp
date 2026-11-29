@@ -28,9 +28,18 @@ static volatile bool vvt2_pwm_state;
 static volatile bool vvt1_max_pwm;
 static volatile bool vvt2_max_pwm;
 static volatile char nextVVT;
-static byte boostCounter;
 static byte vvtCounter;
+#ifndef MINIMAL_ECU
+static byte boostCounter;
+#endif
 
+#ifdef MINIMAL_ECU
+#warning "MINIMAL_ECU ATIVO"
+#else
+#warning "MINIMAL_ECU NAO ATIVO"
+#endif
+
+#ifndef MINIMAL_ECU
 static fastInputPin_t n2o_arming_pin;
 
 static __attribute__((optimize("Os"))) uint8_t getN2oArmPinPolarity(const config10 &page10)
@@ -51,6 +60,19 @@ static __attribute__((optimize("Os"))) void initialiseN2oArmPin(const config10 &
   }
 }
 
+static boardOutputPin_t boost_pin;
+static boardOutputPin_t n2o_stage1_pin;
+static boardOutputPin_t n2o_stage2_pin;
+
+static __attribute__((optimize("Os"))) void initialiseN2oPins(const config10 &page10)
+{
+  n2o_stage1_pin.setPin(page10.n2o_stage1_pin, OUTPUT);
+  n2o_stage2_pin.setPin(page10.n2o_stage2_pin, OUTPUT);
+  initialiseN2oArmPin(page10);
+}
+
+static boardOutputPin_t aircon_comp_pin;
+static boardOutputPin_t aircon_fan_pin;
 static fastInputPin_t aircon_req_pin;
 
 static __attribute__((optimize("Os"))) uint8_t getAirConRequestPinMode(const config15 &page15)
@@ -67,19 +89,6 @@ static __attribute__((optimize("Os"))) uint8_t getAirConRequestPinMode(const con
     // Pin pulled to Ground is ON. Floating (internally pulled up to +5V) is OFF.
     return INPUT_PULLUP;
   }
-}
-
-static boardOutputPin_t boost_pin;
-static boardOutputPin_t n2o_stage1_pin;
-static boardOutputPin_t n2o_stage2_pin;
-static boardOutputPin_t aircon_comp_pin;
-static boardOutputPin_t aircon_fan_pin;
-
-static __attribute__((optimize("Os"))) void initialiseN2oPins(const config10 &page10)
-{
-  n2o_stage1_pin.setPin(page10.n2o_stage1_pin, OUTPUT);
-  n2o_stage2_pin.setPin(page10.n2o_stage2_pin, OUTPUT);
-  initialiseN2oArmPin(page10);
 }
 
 static void airConOn(void)
@@ -147,6 +156,7 @@ static bool isWmiTankEmpty(void)
   }
   return true;
 }
+#endif
 
 #if defined(PWM_FAN_AVAILABLE)//PWM fan not available on Arduino MEGA
 volatile bool fan_pwm_state;
@@ -156,6 +166,7 @@ long fan_pwm_value;
 #endif
 constexpr table2D_u8_u8_4 fanPWMTable(&configPage6.fanPWMBins, &configPage9.PWMFanDuty);
 
+#ifndef MINIMAL_ECU
 static bool acIsEnabled;
 static bool acStandAloneFanIsEnabled;
 static uint8_t acStartDelay;
@@ -167,18 +178,24 @@ static bool waitedAfterCranking; // This starts false and prevents the A/C from 
 static long boost_pwm_target_value;
 static volatile bool boost_pwm_state;
 static volatile unsigned int boost_pwm_cur_value = 0;
+#endif
 
 static uint32_t vvtWarmTime;
 static bool vvtIsHot;
 static bool vvtTimeHold;
 uint16_t vvt_pwm_max_count; //Used for variable PWM frequency
+#ifndef MINIMAL_ECU
 uint16_t boost_pwm_max_count; //Used for variable PWM frequency
 constexpr table2D_u8_s16_6 flexBoostTable(&configPage10.flexBoostBins, &configPage10.flexBoostAdj);
 
 //Old PID method. Retained in case the new one has issues
 static integerPID_ideal boostPID; //This is the PID object if that algorithm is used. Needs to be global as it maintains state outside of each function call
+#endif
 static integerPID vvtPID; //This is the PID object if that algorithm is used. Needs to be global as it maintains state outside of each function call
 static integerPID vvt2PID; //This is the PID object if that algorithm is used. Needs to be global as it maintains state outside of each function call
+
+
+#ifndef MINIMAL_ECU
 
 static inline void checkAirConCoolantLockout(void);
 static inline void checkAirConTPSLockout(void);
@@ -404,7 +421,7 @@ static inline void checkAirConRPMLockout(void)
     acRPMLockoutDelay = 0;
   }
 }
-
+#endif
 
 /*
 Fan control
@@ -566,6 +583,7 @@ static __attribute__((optimize("Os"))) void initialiseVvtPins(uint8_t pin1, uint
   vvt2_pin.setPin(pin2, OUTPUT);
 }
 
+#ifndef MINIMAL_ECU
 static void setBoostPidTunings(const config2 &page2, const config6 &page6, const config10 &page10)
 {
   if(page6.boostMode == BOOST_MODE_SIMPLE)
@@ -580,6 +598,7 @@ static void setBoostPidTunings(const config2 &page2, const config6 &page6, const
   boostPID.setSampleTime(millis(), page10.boostIntv);
   boostPID.setSensitivity(page10.boostSens);
 }
+#endif
 
 static void setVvtPidTunings(integerPID &pid, const config10 &page10, bool isReverse)
 {
@@ -596,15 +615,19 @@ static void initialiseVvtPid(integerPID &pid, const config10 &page10, bool isRev
 
 void __attribute__((optimize("Os"))) initialiseAuxPWM(void)
 {
+  #ifndef MINIMAL_ECU
   boost_pin.setPin(pinBoost, OUTPUT);
-  initialiseVvtPins(pinVVT_1, pinVVT_2);
   initialiseN2oPins(configPage10);
+  #endif
+  initialiseVvtPins(pinVVT_1, pinVVT_2);
 
   //This is a safety check that will be true if the board is uninitialised. This prevents hangs on a new board that could otherwise try to write to an invalid pin port/mask (Without this a new Teensy 4.x hangs on startup)
   //The n2o_minTPS variable is capped at 100 by TS, so 255 indicates a new board.
   if(configPage10.n2o_minTPS == 255) { configPage10.n2o_enable = 0; }
-
+  
+  #ifndef MINIMAL_ECU
   setBoostPidTunings(configPage2, configPage6, configPage10);
+  #endif
 
   if( configPage6.vvtEnabled > 0)
   {
@@ -637,6 +660,7 @@ void __attribute__((optimize("Os"))) initialiseAuxPWM(void)
     if (currentStatus.coolant >= temperatureRemoveOffset(configPage4.vvtMinClt)) { vvtIsHot = true; } //Checks to see if coolant's already at operating temperature
   }
   
+  #ifndef MINIMAL_ECU
   if( (configPage6.vvtEnabled == 0) && (configPage10.wmiEnabled >= 1) )
   {
     // config wmi pwm output to use vvt output
@@ -653,16 +677,21 @@ void __attribute__((optimize("Os"))) initialiseAuxPWM(void)
     vvt2_pwm_value = 0;
     ENABLE_VVT_TIMER(); //Turn on the B compare unit (ie turn on the interrupt)
   }
+  #endif
 
-  currentStatus.boostDuty = 0;
-  boostCounter = 0;
   currentStatus.vvt1Duty = 0;
   currentStatus.vvt2Duty = 0;
   vvtCounter = 0;
 
+  #ifndef MINIMAL_ECU
+  currentStatus.boostDuty = 0;
+  boostCounter = 0;
+  
   currentStatus.nitrous_status = NITROUS_OFF;
+  #endif
 }
 
+#ifndef MINIMAL_ECU
 static void boostByGear(void)
 {
   if(configPage4.boostType == OPEN_LOOP_BOOST)
@@ -902,6 +931,7 @@ void boostControl(void)
 
   boostCounter++;
 }
+#endif
 
 void vvt1On(void)
 {
@@ -1043,7 +1073,8 @@ void vvtControl(void)
         }
         vvtCounter++;
       }
-
+      
+      #ifndef MINIMAL_ECU
       //Set the PWM state based on the above lookups
       if( configPage10.wmiEnabled == 0 ) //Added possibility to use vvt and wmi at the same time
       {
@@ -1077,6 +1108,7 @@ void vvtControl(void)
           if(currentStatus.vvt2Duty < 200) { vvt2_max_pwm = false; }
         }
       }
+      #endif
       else
       {
         if( currentStatus.vvt1Duty == 0 )
@@ -1103,7 +1135,9 @@ void vvtControl(void)
     }
   }
   else 
-  { 
+  
+  {
+    #ifndef MINIMAL_ECU
     if (configPage10.wmiEnabled == 0)
     {
       // Disable timer channel
@@ -1118,9 +1152,11 @@ void vvtControl(void)
     vvt1_pwm_state = false;
     vvt1_max_pwm = false;
     vvtTimeHold = false;
+    #endif
   } 
 }
 
+#ifndef MINIMAL_ECU
 void nitrousControl(void)
 {
   currentStatus.nitrousActive = false;
@@ -1279,6 +1315,7 @@ void boostInterrupt(void)
     boost_pwm_state = true;
   }
 }
+#endif
 
 //The interrupt to control the VVT PWM
 void vvtInterrupt(void)

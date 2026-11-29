@@ -82,23 +82,36 @@ extern "C" void SystemClock_Config(void)
   #endif
 #else //default case, internal flash as EEPROM
   #include "src/SPIAsEEPROM/SPIAsEEPROM.h"
-  #if defined(STM32F7xx)
+
+  #if defined(STM32F1)
+
+    #if defined(STM32F103xB)
+      InternalSTM32F1_EEPROM_Class EEPROM(STM32F1_EEPROM_BASE);
+    #else
+      #error "STM32F1 EEPROM emulation currently supports STM32F103C8/CB only"
+    #endif
+
+  #elif defined(STM32F7xx)
     #if defined(DUAL_BANK)
       EEPROM_Emulation_Config EmulatedEEPROMMconfig{4UL, 131072UL, 2047UL, 0x08120000UL};
     #else
       EEPROM_Emulation_Config EmulatedEEPROMMconfig{2UL, 262144UL, 4095UL, 0x08180000UL};
     #endif
     InternalSTM32F7_EEPROM_Class EEPROM(EmulatedEEPROMMconfig);
+
   #elif defined(STM32F401xC)
     EEPROM_Emulation_Config EmulatedEEPROMMconfig{1UL, 131072UL, 4095UL, 0x08020000UL};
     InternalSTM32F4_EEPROM_Class EEPROM(EmulatedEEPROMMconfig);
+
   #elif defined(STM32F411xE)
     EEPROM_Emulation_Config EmulatedEEPROMMconfig{2UL, 131072UL, 4095UL, 0x08040000UL};
     InternalSTM32F4_EEPROM_Class EEPROM(EmulatedEEPROMMconfig);
-  #else //default case, internal flash as EEPROM for STM32F4
+
+  #else
     EEPROM_Emulation_Config EmulatedEEPROMMconfig{4UL, 131072UL, 2047UL, 0x08080000UL};
     InternalSTM32F4_EEPROM_Class EEPROM(EmulatedEEPROMMconfig);
   #endif
+
 #endif
 #include "board_eeprom_adapter.hpp"
 
@@ -144,7 +157,9 @@ STM32RTC& rtc = STM32RTC::getInstance();
 
   #if ((STM32_CORE_VERSION_MINOR<=8) & (STM32_CORE_VERSION_MAJOR==1)) 
   void oneMSInterval(HardwareTimer*){oneMSInterval();}
+  #ifndef MINIMAL_ECU
   void boostInterrupt(HardwareTimer*){boostInterrupt();}
+  #endif
   void idleInterrupt(HardwareTimer*){idleInterrupt();}
   void vvtInterrupt(HardwareTimer*){vvtInterrupt();}
   void fanInterrupt(HardwareTimer*){fanInterrupt();}
@@ -274,7 +289,9 @@ STM32RTC& rtc = STM32RTC::getInstance();
     * Auxiliaries
     */
     //2uS resolution Min 8Hz, Max 5KHz
+    #ifndef MINIMAL_ECU
     boost_pwm_max_count = (uint16_t)(MICROS_PER_SEC / (TIMER_RESOLUTION * configPage6.boostFreq * 2U)); //Converts the frequency in Hz to the number of ticks (at 4uS) it takes to complete 1 cycle. The x2 is there because the frequency is stored at half value (in a byte) to allow frequencies up to 511Hz
+    #endif
     vvt_pwm_max_count = (uint16_t)(MICROS_PER_SEC / (TIMER_RESOLUTION * configPage6.vvtFreq * 2U)); //Converts the frequency in Hz to the number of ticks (at 4uS) it takes to complete 1 cycle
     fan_pwm_max_count = (uint16_t)(MICROS_PER_SEC / (TIMER_RESOLUTION * configPage6.fanFreq * 2U)); //Converts the frequency in Hz to the number of ticks (at 4uS) it takes to complete 1 cycle
 
@@ -284,12 +301,14 @@ STM32RTC& rtc = STM32RTC::getInstance();
     Timer1.setMode(2, TIMER_OUTPUT_COMPARE);
     Timer1.setMode(3, TIMER_OUTPUT_COMPARE);
     #else //2.0 forward
-	Timer1.setMode(1, TIMER_OUTPUT_COMPARE_TOGGLE);
+	  Timer1.setMode(1, TIMER_OUTPUT_COMPARE_TOGGLE);
     Timer1.setMode(2, TIMER_OUTPUT_COMPARE_TOGGLE);
     Timer1.setMode(3, TIMER_OUTPUT_COMPARE_TOGGLE);
     #endif
     Timer1.attachInterrupt(1, fanInterrupt);
+    #ifndef MINIMAL_ECU
     Timer1.attachInterrupt(2, boostInterrupt);
+    #endif
     Timer1.attachInterrupt(3, vvtInterrupt);
 
     /*

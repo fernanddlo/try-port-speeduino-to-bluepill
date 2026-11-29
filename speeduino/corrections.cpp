@@ -901,7 +901,7 @@ TESTABLE_INLINE_STATIC int8_t correctionFlexTiming(int8_t advance)
   }
   return advance;
 }
-
+#ifndef MINIMAL_ECU
 static inline bool isWMIAdvanceEnabled(void) {
   return (configPage10.wmiEnabled == 1U) 
       && (configPage10.wmiAdvEnabled == 1U) 
@@ -924,6 +924,7 @@ TESTABLE_INLINE_STATIC int8_t correctionWMITiming(int8_t advance)
 
   return advance;
 }
+#endif
 
 /** 
  * Ignition correction for inlet air temperature (IAT).
@@ -1044,6 +1045,7 @@ TESTABLE_INLINE_STATIC int8_t correctionSoftRevLimit(int8_t advance)
   return advance;
 }
 
+#ifndef MINIMAL_ECU
 /** Ignition Nitrous oxide correction.
  */
 TESTABLE_INLINE_STATIC int8_t correctionNitrous(int8_t advance)
@@ -1066,6 +1068,8 @@ TESTABLE_INLINE_STATIC int8_t correctionNitrous(int8_t advance)
 }
 /** Ignition soft launch correction.
  */
+#endif
+
 TESTABLE_INLINE_STATIC int8_t correctionSoftLaunch(int8_t advance)
 {
   //SoftCut rev limit for 2-step launch control.
@@ -1333,12 +1337,14 @@ int8_t correctionsIgn(int8_t base_advance)
 {
   int8_t advance;
   advance = correctionFlexTiming(base_advance);
-  advance = correctionWMITiming(advance);
   advance = correctionIATretard(advance);
   advance = correctionCLTadvance(advance);
   advance = correctionIdleAdvance(advance);
   advance = correctionSoftRevLimit(advance);
+  #ifndef MINIMAL_ECU
   advance = correctionNitrous(advance);
+  advance = correctionWMITiming(advance);
+  #endif
   advance = correctionSoftLaunch(advance);
   advance = correctionSoftFlatShift(advance);
   advance = correctionKnockTiming(advance);

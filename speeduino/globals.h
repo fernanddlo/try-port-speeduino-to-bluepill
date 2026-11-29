@@ -169,10 +169,11 @@ extern byte pinSDEnable; //Input for manually enabling SD logging
 #ifdef USE_SPI_EEPROM
   extern byte pinSPIFlash_CS;
 #endif
+#ifndef MINIMAL_ECU
 extern byte pinAirConComp;    // Air conditioning compressor output
 extern byte pinAirConFan;    // Stand-alone air conditioning fan output
 extern byte pinAirConRequest; // Air conditioning request input
-
+#endif
 /* global variables */ // from speeduino.ino
 //#ifndef UNIT_TEST
 

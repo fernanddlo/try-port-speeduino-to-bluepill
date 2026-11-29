@@ -11,7 +11,9 @@ extern bool checkOilPressureLimit(const statuses &current, const config6 &page6,
 extern table2D_u8_u8_4 oilPressureProtectTable;
 extern uint32_t oilProtEndTime;
 
+#ifndef MINIMAL_ECU
 extern bool checkBoostLimit(const statuses &current, const config6 &page6);
+#endif
 extern bool checkRpmLimit(const statuses &current, const config4 &page4, const config6 &page6, const config9 &page9);
 extern bool checkCoolantLimit(const statuses &current, const config6 &page6, const config9 &page9);
 
@@ -129,7 +131,8 @@ struct engineProtection_test_context_t
         page10.oilPressureEnable = 1;
         page10.oilPressureProtTime = 0; // immediate        
     }
-
+    
+    #ifndef MINIMAL_ECU
     void setBoostActive(void)
     {
         page6.engineProtectType = PROTECT_CUT_IGN;
@@ -137,6 +140,7 @@ struct engineProtection_test_context_t
         page6.boostLimit = 30;
         current.MAP = MAP.toUser(page6.boostLimit) + 1;
     }
+    #endif
 
     void setAfrActive(void)
     {
@@ -320,6 +324,7 @@ static void test_checkOilPressureLimit_timer_resets_when_pressure_recovers(void)
     TEST_ASSERT_EQUAL_UINT32(0U, oilProtEndTime);
 }
 
+#ifndef MINIMAL_ECU
 static void test_checkBoostLimit_disabled_conditions(void) {
     engineProtection_test_context_t context;
 
@@ -361,6 +366,7 @@ static void test_checkBoostLimit_activate_when_conditions_met(void) {
     context.page6.engineProtectType = PROTECT_CUT_IGN;
     TEST_ASSERT_TRUE(checkBoostLimit(context.current, context.page6));
 }
+#endif
 
 static void test_checkAFRLimit_disabled_conditions(void) {
     engineProtection_test_context_t context;

@@ -226,7 +226,9 @@ BEGIN_LTO_ALWAYS_INLINE(void) loop(void)
       vvt1Off();
       vvt2Off();
       DISABLE_VVT_TIMER();
+      #ifndef MINIMAL_ECU
       boostDisable();
+      #endif
       if(configPage4.ignBypassEnabled > 0) { digitalWrite(pinIgnBypass, LOW); } //Reset the ignition bypass ready for next crank attempt
     }
     //***Perform sensor reads***
@@ -241,12 +243,14 @@ BEGIN_LTO_ALWAYS_INLINE(void) loop(void)
     }
     if(BIT_CHECK(currentStatus.LOOP_TIMER, BIT_TIMER_30HZ)) //30 hertz
     {
+      #ifndef MINIMAL_ECU
       //Most boost tends to run at about 30Hz, so placing it here ensures a new target time is fetched frequently enough
       boostControl();
+      //Water methanol injection
+      wmiControl();      
+      #endif
       //VVT may eventually need to be synced with the cam readings (ie run once per cam rev) but for now run at 30Hz
       vvtControl();
-      //Water methanol injection
-      wmiControl();
       
       #if defined(NATIVE_CAN_AVAILABLE)
       sendCANBroadcast(30);
@@ -282,8 +286,10 @@ BEGIN_LTO_ALWAYS_INLINE(void) loop(void)
     {
       checkProgrammableIO(currentStatus, configPage13);
       
+      #ifndef MINIMAL_ECU
       // Air conditioning control
       airConControl();
+      #endif
 
       #if defined(NATIVE_CAN_AVAILABLE)
       sendCANBroadcast(10);
@@ -295,7 +301,9 @@ BEGIN_LTO_ALWAYS_INLINE(void) loop(void)
     }
     if (BIT_CHECK(currentStatus.LOOP_TIMER, BIT_TIMER_4HZ))
     {
+      #ifndef MINIMAL_ECU
       nitrousControl();
+      #endif
 
       //Lookup the current target idle RPM. This is aligned with coolant and so needs to be calculated at the same rate CLT is read
       if( (configPage2.idleAdvEnabled != IDLEADVANCE_MODE_OFF) || (configPage6.iacAlgorithm != IAC_ALGORITHM_NONE) )
@@ -369,6 +377,7 @@ BEGIN_LTO_ALWAYS_INLINE(void) loop(void)
     {
       currentStatus.systemTemp = getSystemTemp();
 
+      #ifndef MINIMAL_ECU
       if ( (configPage10.wmiEnabled > 0) && (configPage10.wmiIndicatorEnabled > 0) )
       {
         // water tank empty
@@ -382,6 +391,7 @@ BEGIN_LTO_ALWAYS_INLINE(void) loop(void)
           digitalWrite(pinWMIIndicator, configPage10.wmiIndicatorPolarity ? HIGH : LOW);
         } 
       }
+      #endif
 
       #ifdef SD_LOGGING
         if(configPage13.onboard_log_file_rate == SD_LOGGER_RATE_1HZ) { writeSDLogEntry(); }

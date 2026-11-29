@@ -128,6 +128,12 @@
 
 #define BITS_PER_BYTE 8 
 
+#if defined(MCU_STM32F103C8_128K)
+    #define STM32F1_EEPROM_BASE 0x0801C000UL
+#else
+    #define STM32F1_EEPROM_BASE 0x0800C000UL
+#endif
+
 typedef struct {
   uint32_t Flash_Sectors_Used;        //This the number of flash sectors used for EEPROM emulation can be any number from 1 to many. 
   uint32_t Flash_Sector_Size;         //Flash sector size: This is determined by the physical device. This is the smallest block that can be erased at one time 
@@ -396,47 +402,148 @@ class InternalSTM32F4_EEPROM_Class : public FLASH_EEPROM_BaseClass
 };
 
 
-// class InternalSTM32F1_EEPROM_Class : public FLASH_EEPROM_BaseClass
-// {
+/*
+ * STM32F1 internal Flash EEPROM emulation
+ *
+ * The STM32F103 medium-density devices have 1KB Flash erase pages.
+ *
+ * Speeduino requires a 4096-byte byte-addressable EEPROM space.
+ *
+ * Layout:
+ *
+ *   8 logical blocks x 512 bytes = 4096 bytes EEPROM
+ *
+ * Each logical block has two physical 1KB Flash pages:
+ *
+ *   page A = 1KB
+ *   page B = 1KB
+ *
+ * Only 512 bytes of each physical page are used for data.
+ *
+ * The second physical page provides power-loss protection:
+ *
+ *   active page
+ *       |
+ *       +--> erase inactive page
+ *       +--> write new 512-byte image
+ *       +--> write generation
+ *       +--> write VALID marker last
+ *       |
+ *       +--> inactive page becomes active
+ *
+ * Total Flash:
+ *
+ *   8 blocks * 2 pages * 1024 = 16384 bytes = 16KB
+ *
+ * This implementation is independent from the STM32duino EEPROM
+ * implementation because the latter does not provide the interface
+ * required by Speeduino's existing EEPROM abstraction on STM32F1.
+ */
 
-//   public:
-//     InternalSTM32F1_EEPROM_Class(EEPROM_Emulation_Config);
+class InternalSTM32F1_EEPROM_Class
+{
+public:
 
-//     /**
-//      * Read an eeprom cell
-//      * @param address
-//      * @return value
-//      */
-//     byte read(uint16_t);
+  static constexpr uint16_t EEPROM_SIZE = 4096U;
+  static constexpr uint16_t PAGE_SIZE = 1024U;
+  static constexpr uint16_t BLOCK_SIZE = 512U;
+  static constexpr uint8_t BLOCK_COUNT = 8U;
 
+  static_assert((BLOCK_SIZE % 2U) == 0U,
+                "BLOCK_SIZE must be even");
 
-//     /**
-//      * Read bytes from the flash storage
-//      * @param address
-//      * @param buffer
-//      * @param length
-//      * @return success 
-//      */
-//     int8_t readFlashBytes(uint32_t , byte*, uint32_t);
+  static constexpr uint16_t MAGIC = 0xA55AU;
 
-//     /**
-//      * Write bytes to the flash storage
-//      * @param address
-//      * @param buffer
-//      * @param length
-//      * @return success 
-//      */
-//     int8_t writeFlashBytes(uint32_t, byte*, uint32_t);
+  InternalSTM32F1_EEPROM_Class(uint32_t flashBaseAddress);
 
-//     /**
-//      * Erase a flash sector. Address determines the flash sector to erase. 
-//      * length is specified in number of bytes. if number of bytes > sector size, more than one sector is erased
-//      * @param address
-//      * @param length
-//      * @return success 
-//      */
-//     int8_t eraseFlashSector(uint32_t, uint32_t);
-// };
+  byte read(uint16_t address);
+  int8_t write(uint16_t address, byte value);
+  int8_t update(uint16_t address, byte value);
+
+  uint16_t length(void);
+
+  template <typename T>
+  T &get(int idx, T &t)
+  {
+    uint16_t address = (uint16_t)idx;
+    uint8_t *ptr = reinterpret_cast<uint8_t *>(&t);
+
+    for (size_t i = 0; i < sizeof(T); ++i)
+    {
+      *ptr++ = read(address++);
+    }
+
+    return t;
+  }
+
+  template <typename T>
+  const T &put(int idx, const T &t)
+  {
+    uint16_t address = (uint16_t)idx;
+    const uint8_t *ptr = reinterpret_cast<const uint8_t *>(&t);
+
+    for (size_t i = 0; i < sizeof(T); ++i)
+    {
+      write(address++, *ptr++);
+    }
+
+    return t;
+  }
+
+private:
+
+  struct PageHeader
+  {
+    uint16_t magic;
+    uint16_t generation;
+    uint16_t crc;
+    uint16_t reserved;
+  };
+
+  static_assert(
+      BLOCK_SIZE + sizeof(PageHeader) <= PAGE_SIZE,
+      "EEPROM block does not fit in Flash page"
+  );
+
+  uint32_t _flashBase;
+
+  uint8_t _initialized;
+
+  /*
+   * One 512-byte RAM buffer is used while rebuilding a logical block.
+   * 512 bytes is deliberately small enough for the F103's 20KB SRAM.
+   */
+  uint8_t _buffer[BLOCK_SIZE];
+
+  void initialize(void);
+
+  uint32_t blockAddress(uint8_t block, uint8_t page) const;
+
+  bool pageValid(uint8_t block, uint8_t page) const;
+
+  uint16_t pageGeneration(uint8_t block, uint8_t page) const;
+
+  uint16_t crc16(const uint8_t *data, uint16_t length) const;
+
+  uint8_t activePage(uint8_t block) const;
+
+  void readBlock(uint8_t block, uint8_t page, uint8_t *buffer);
+
+  bool writeBlock(uint8_t block,
+                  uint8_t page,
+                  uint16_t generation,
+                  const uint8_t *buffer);
+
+  bool erasePage(uint32_t address);
+
+  bool programHalfWord(uint32_t address, uint16_t value);
+
+  bool initialiseBlock(uint8_t block);
+
+  bool updateBlock(uint8_t block);
+
+  bool generationIsNewer(uint16_t a, uint16_t b) const;
+};
 
 class InternalSTM32F7_EEPROM_Class : public FLASH_EEPROM_BaseClass
 {

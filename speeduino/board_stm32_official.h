@@ -19,6 +19,8 @@
 #endif
 #endif
 
+
+
 #if defined(STM32F1)
   #include "stm32f1xx_ll_tim.h"
 #elif defined(STM32F3)
@@ -91,7 +93,7 @@ constexpr uint16_t TABLE_BLOCKING_FACTOR = 64;
 #endif
 
 //Specific mode for Bluepill due to its small flash size. This disables a number of strings from being compiled into the flash
-#if defined(MCU_STM32F103C8) || defined(MCU_STM32F103CB)
+#if defined(MCU_STM32F103C8) || defined(MCU_STM32F103CB) || defined(bluepill_f103c8)
   #define SMALL_FLASH_MODE
 #endif
 
@@ -235,7 +237,7 @@ extern STM32RTC& rtc;
     #define INJ_CHANNELS 4
   #endif
   #ifndef IGN_CHANNELS
-    #define IGN_CHANNELS 5
+    #define IGN_CHANNELS 4
   #endif
 #endif
 #define FUEL1_COUNTER (TIM3)->CNT
@@ -258,27 +260,6 @@ extern STM32RTC& rtc;
 #define IGN3_COMPARE (TIM2)->CCR3
 #define IGN4_COMPARE (TIM2)->CCR4
 
-#define FUEL5_COUNTER (TIM5)->CNT
-#define FUEL6_COUNTER (TIM5)->CNT
-#define FUEL7_COUNTER (TIM5)->CNT
-#define FUEL8_COUNTER (TIM5)->CNT
-
-#define FUEL5_COMPARE (TIM5)->CCR1
-#define FUEL6_COMPARE (TIM5)->CCR2
-#define FUEL7_COMPARE (TIM5)->CCR3
-#define FUEL8_COMPARE (TIM5)->CCR4
-
-#define IGN5_COUNTER  (TIM4)->CNT
-#define IGN6_COUNTER  (TIM4)->CNT
-#define IGN7_COUNTER  (TIM4)->CNT
-#define IGN8_COUNTER  (TIM4)->CNT
-
-#define IGN5_COMPARE (TIM4)->CCR1
-#define IGN6_COMPARE (TIM4)->CCR2
-#define IGN7_COMPARE (TIM4)->CCR3
-#define IGN8_COMPARE (TIM4)->CCR4
-
-  
 static inline void FUEL1_TIMER_ENABLE(void) {(TIM3)->CR1 |= TIM_CR1_CEN; (TIM3)->SR = ~TIM_FLAG_CC1; (TIM3)->DIER |= TIM_DIER_CC1IE;}
 static inline void FUEL2_TIMER_ENABLE(void) {(TIM3)->CR1 |= TIM_CR1_CEN; (TIM3)->SR = ~TIM_FLAG_CC2; (TIM3)->DIER |= TIM_DIER_CC2IE;}
 static inline void FUEL3_TIMER_ENABLE(void) {(TIM3)->CR1 |= TIM_CR1_CEN; (TIM3)->SR = ~TIM_FLAG_CC3; (TIM3)->DIER |= TIM_DIER_CC3IE;}
@@ -298,6 +279,28 @@ static inline void IGN1_TIMER_DISABLE(void)  {(TIM2)->DIER &= ~TIM_DIER_CC1IE;}
 static inline void IGN2_TIMER_DISABLE(void)  {(TIM2)->DIER &= ~TIM_DIER_CC2IE;}
 static inline void IGN3_TIMER_DISABLE(void)  {(TIM2)->DIER &= ~TIM_DIER_CC3IE;}
 static inline void IGN4_TIMER_DISABLE(void)  {(TIM2)->DIER &= ~TIM_DIER_CC4IE;}
+
+#if INJ_CHANNELS > 4
+
+#define FUEL5_COUNTER (TIM5)->CNT
+#define FUEL6_COUNTER (TIM5)->CNT
+#define FUEL7_COUNTER (TIM5)->CNT
+#define FUEL8_COUNTER (TIM5)->CNT
+
+#define FUEL5_COMPARE (TIM5)->CCR1
+#define FUEL6_COMPARE (TIM5)->CCR2
+#define FUEL7_COMPARE (TIM5)->CCR3
+#define FUEL8_COMPARE (TIM5)->CCR4
+
+#define IGN5_COUNTER  (TIM4)->CNT
+#define IGN6_COUNTER  (TIM4)->CNT
+#define IGN7_COUNTER  (TIM4)->CNT
+#define IGN8_COUNTER  (TIM4)->CNT
+
+#define IGN5_COMPARE (TIM4)->CCR1
+#define IGN6_COMPARE (TIM4)->CCR2
+#define IGN7_COMPARE (TIM4)->CCR3
+#define IGN8_COMPARE (TIM4)->CCR4
 
 static inline void FUEL5_TIMER_ENABLE(void) {(TIM5)->CR1 |= TIM_CR1_CEN; (TIM5)->CR1 |= TIM_CR1_CEN; (TIM5)->SR = ~TIM_FLAG_CC1; (TIM5)->DIER |= TIM_DIER_CC1IE;}
 static inline void FUEL6_TIMER_ENABLE(void) {(TIM5)->CR1 |= TIM_CR1_CEN; (TIM5)->CR1 |= TIM_CR1_CEN; (TIM5)->SR = ~TIM_FLAG_CC2; (TIM5)->DIER |= TIM_DIER_CC2IE;}
@@ -319,13 +322,16 @@ static inline void IGN6_TIMER_DISABLE(void)  {(TIM4)->DIER &= ~TIM_DIER_CC2IE;}
 static inline void IGN7_TIMER_DISABLE(void)  {(TIM4)->DIER &= ~TIM_DIER_CC3IE;}
 static inline void IGN8_TIMER_DISABLE(void)  {(TIM4)->DIER &= ~TIM_DIER_CC4IE;}
 
+#endif
 
 /*
 ***********************************************************************************************************
 * Auxiliaries
 */
+#ifndef MINIMAL_ECU
 #define ENABLE_BOOST_TIMER()  (TIM1)->SR = ~TIM_FLAG_CC2; (TIM1)->DIER |= TIM_DIER_CC2IE; (TIM1)->CR1 |= TIM_CR1_CEN;  
 #define DISABLE_BOOST_TIMER() (TIM1)->DIER &= ~TIM_DIER_CC2IE
+#endif
 
 #define ENABLE_VVT_TIMER()    (TIM1)->SR = ~TIM_FLAG_CC3; (TIM1)->DIER |= TIM_DIER_CC3IE; (TIM1)->CR1 |= TIM_CR1_CEN;  
 #define DISABLE_VVT_TIMER()   (TIM1)->DIER &= ~TIM_DIER_CC3IE
@@ -333,8 +339,10 @@ static inline void IGN8_TIMER_DISABLE(void)  {(TIM4)->DIER &= ~TIM_DIER_CC4IE;}
 #define ENABLE_FAN_TIMER()  (TIM1)->SR = ~TIM_FLAG_CC1; (TIM1)->DIER |= TIM_DIER_CC1IE; (TIM1)->CR1 |= TIM_CR1_CEN;  
 #define DISABLE_FAN_TIMER() (TIM1)->DIER &= ~TIM_DIER_CC1IE
 
+#ifndef MINIMAL_ECU
 #define BOOST_TIMER_COMPARE   (TIM1)->CCR2
 #define BOOST_TIMER_COUNTER   (TIM1)->CNT
+#endif
 #define VVT_TIMER_COMPARE     (TIM1)->CCR3
 #define VVT_TIMER_COUNTER     (TIM1)->CNT
 #define FAN_TIMER_COMPARE     (TIM1)->CCR1
